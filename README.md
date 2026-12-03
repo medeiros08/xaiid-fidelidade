@@ -10,6 +10,7 @@ A pergunta central é: as features que um IDS considera importantes no ambiente 
 analises/
   amostrar.py      sorteia amostras dos CSVs de fluxos (lidos de dentro dos ZIPs), com várias sementes
   analisar.py      informação mútua por classe, top 10, Jaccard e Spearman entre cenários
+  analisar_sem_icmp.py  teste de sensibilidade: a mesma análise, com payload, sem os fluxos ICMP
   classificar.py   Random Forest com treino num cenário e teste nos outros (D1 ↔ D2, e D3 se for passado)
   permutacao.py    importância por permutação por classe, por grupos de features correlacionadas
   medianas_payload.py  medianas das features de tamanho por classe, com e sem o cabeçalho descontado
@@ -52,6 +53,12 @@ pip install -r requirements.txt
    ```
 
    Com `--contra-benign`, cada ataque é comparado só com o tráfego benigno. Com `--payload`, entram também as features de payload e os conjuntos `payload` e `payload_sem_flags`.
+
+   Teste de sensibilidade sem os fluxos ICMP (amostras v2 de XRCE e Zenoh, D1 a D3). Grava cópias das amostras sem ICMP na pasta temporária, roda o `analisar.py --payload` nelas e salva as saídas com o sufixo `_sem_icmp`:
+
+   ```
+   python -I analises/analisar_sem_icmp.py amostras temp resultados
+   ```
 
 3. Treino e teste cruzados:
 

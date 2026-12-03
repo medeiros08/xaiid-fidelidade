@@ -5,6 +5,7 @@
 amostras/
 dados/
 resultados/
+temp/
 # Documentos e imagens internos
 *.pdf
 *.png
