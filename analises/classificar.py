@@ -42,9 +42,9 @@ def blocos_nsb(df):
     return df.assign(bloco=bloco.where((bloco >= 1) & (bloco <= 12), 0)), passo
 
 
-def amostra_nsb(df, protocolo, seed):
+def amostra_nsb(df, protocolo, seed, blocos=TREINO + TESTE):
     s = filtrar_nsb(df[df[f's_{seed}']], protocolo)
-    s = s[s['bloco'].isin(TREINO + TESTE)]
+    s = s[s['bloco'].isin(blocos)]
     rng = np.random.default_rng(seed)
     s = s.assign(_p=rng.random(len(s))).sort_values('_p')
     return s.groupby(['bloco', TARGET], sort=False).head(CAP).drop(columns='_p')
@@ -53,7 +53,7 @@ def amostra_nsb(df, protocolo, seed):
 def main():
     sys.stdout.reconfigure(encoding='utf-8')  # o console do Windows (cp1252) não imprime '→'
     p = argparse.ArgumentParser()
-    p.add_argument('saida'); p.add_argument('amostras', nargs=2)
+    p.add_argument('saida'); p.add_argument('amostras', nargs='+', help='uma amostra por cenário (D1 D2 [D3])')
     p.add_argument('--protocolo', choices=['xrce', 'zenoh'], required=True)
     p.add_argument('--modo', choices=['v2', 'nsb'], default='v2')
     p.add_argument('--sementes', default='20261117,20261118,20261119,20261120,20261121')
@@ -77,6 +77,7 @@ def main():
             df, passo = blocos_nsb(df)
             print(f"{df['cenario'].iloc[0]}: blocos de {passo / 60000:.1f} min")
         dados[df['cenario'].iloc[0]] = df
+    cenarios = sorted(dados)
     features = [c for c in dados['D1'].columns if FEATURE.fullmatch(c)]
     sets = conjuntos(features, plcols)
     if a.protocolo == 'xrce':
@@ -97,7 +98,7 @@ def main():
                 suporte += [{'semente': seed, 'cenario': d, 'etapa': etapa, 'classe': c, 'n': n}
                             for c, n in part[d, etapa][TARGET].value_counts().items()]
         for nome, cols in sets.items():
-            for origem in ('D1', 'D2'):
+            for origem in cenarios:
                 tr = part[origem, 'treino']
                 xt = tr[cols].replace([np.inf, -np.inf], np.nan)
                 med = xt.median().fillna(0)
@@ -105,7 +106,7 @@ def main():
                 w = tr[TARGET].map(len(tr) / (len(classes) * tr[TARGET].value_counts()))
                 model = RandomForestClassifier(n_estimators=100, max_depth=12, random_state=seed, n_jobs=-1)
                 model.fit(xt.fillna(med), tr[TARGET], sample_weight=w)
-                for destino in ('D1', 'D2'):
+                for destino in cenarios:
                     te = part[destino, 'teste']
                     te = te[te[TARGET].isin(classes)]
                     pred = model.predict(te[cols].replace([np.inf, -np.inf], np.nan).fillna(med))
@@ -117,6 +118,8 @@ def main():
 
     out = Path(a.saida); out.mkdir(parents=True, exist_ok=True)
     tag = f'{a.modo}_{a.protocolo}' + ('_payload' if a.payload else '') + ('_janela' if a.janela else '')
+    if cenarios != ['D1', 'D2']:
+        tag += '_' + ''.join(cenarios)  # não sobrescreve as tabelas D1 × D2
     res = pd.DataFrame(rows); res.to_csv(out / f'{tag}_cruzado_f1.csv', index=False)
     pc = pd.DataFrame(per_class); pc.to_csv(out / f'{tag}_cruzado_recall.csv', index=False)
     pd.set_option('display.width', 250)
@@ -127,7 +130,7 @@ def main():
     print(f'\n=== {tag}: F1 macro (média [mín–máx] em {len(seeds)} sementes) ===')
     g = res.groupby(['conjunto', 'treino', 'teste'])['f1_macro'].agg(['mean', 'min', 'max']).round(3)
     print(g.to_string())
-    for origem, destino in (('D1', 'D2'), ('D2', 'D1')):
+    for origem, destino in ((o, d) for o in cenarios for d in cenarios if o != d):
         print(f'\n=== {tag}: recall por classe, treino {origem} → teste {destino} (média das sementes) ===')
         r = (pc[(pc.treino == origem) & (pc.teste == destino)]
              .groupby(['classe', 'conjunto'])['recall'].mean().unstack().round(2))
